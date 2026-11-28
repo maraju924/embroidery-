@@ -1,0 +1,6 @@
+{
+  "name": "এমব্রয়ডারি হিসাব — Embroidery Hisab",
+  "description": "বাংলাদেশি এমব্রয়ডারি কারখানার সম্পূর্ণ অ্যাকাউন্টিং, পার্টি বিল, দৈনিক খরচ, সুতো ক্রয় এবং অপারেটর বেতন ব্যবস্থাপনা সিস্টেম।",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

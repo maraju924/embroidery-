@@ -1,11 +1,53 @@
-<div align="center">
+# এমব্রয়ডারি হিসাব (Embroidery Hisab)
 
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+বাংলাদেশি এমব্রয়ডারি কারখানার সম্পূর্ণ অ্যাকাউন্টিং ও অপারেশন ম্যানেজমেন্ট ওয়েব অ্যাপ্লিকেশন। React 19, Vite, TypeScript, Tailwind CSS, Recharts এবং Firebase (Authentication + Cloud Firestore) দিয়ে নির্মিত।
 
-  <h1>Built with AI Studio</h2>
+---
 
-  <p>The fastest path from prompt to production with Gemini.</p>
+## প্রধান সুবিধাসমূহ
 
-  <a href="https://aistudio.google.com/apps">Start building</a>
+- **ড্যাশবোর্ড ও সারাংশ:** মোট নগদ আয়, মোট ব্যয়, নিট ক্যাশ লাভ/ক্ষতি (মালিকের জন্য), পার্টি বকেয়া, খাতওয়ারি বার ও ডোনাট চার্ট এবং লাইভ লেনদেন খাতা।
+- **আয় ও পার্টি বিল:** সরাসরি বিল অথবা অটো **স্টিচ-রেট ক্যালকুলেটর** `(পিস × স্টিচ / ১০০০) × রেট`, পার্টি অনুসন্ধান, কিস্তিতে **বকেয়া আদায়** এবং পেমেন্ট হিস্ট্রি।
+- **দৈনিক খরচ ও গাড়ি ভাড়া:** ভ্যান/পিকআপ/সিএনজি ভাড়ার জন্য আলাদা সামারি কার্ড এবং খাতভিত্তিক ফিল্টার।
+- **সুতো ও কাঁচামাল ক্রয়:** পরিমাণ × একক দর অটো হিসাব, সাপ্লায়ার বকেয়া ট্র্যাকিং ও **বাকি পরিশোধ** মডাল।
+- **অপারেটর ও কর্মচারী বেতন:** মেশিন নম্বর ও শিফটসহ প্রোফাইল, `+ ওভারটাইম`, `+ অগ্রিম`, এবং এক-ক্লিকে **বেতন পরিশোধ**।
+- **রিপোর্ট ও ব্যাকআপ:** মাসিক লাভ-ক্ষতির বিবরণী, পার্টি ও সাপ্লায়ার বকেয়া তালিকা, বাংলা সাপোর্টসহ Excel CSV (`UTF-8 BOM`), JSON ব্যাকআপ এবং PDF প্রিন্ট।
+- **রোল-ভিত্তিক নিরাপত্তা (RBAC):** প্রথম নিবন্ধিত অ্যাকাউন্ট স্বয়ংক্রিয়ভাবে `owner` এবং পরবর্তী অ্যাকাউন্ট `manager` হিসেবে যুক্ত হয়।
 
-</div>
+---
+
+## ১. Firebase প্রজেক্ট সেটআপ
+
+1. [Firebase Console](https://console.firebase.google.com/)-এ গিয়ে **Add project** ক্লিক করে নতুন প্রজেক্ট তৈরি করুন।
+2. **Build → Authentication → Get Started → Sign-in method** থেকে নিচের দুটি প্রোভাইডার চালু (Enable) করুন:
+   - **Email/Password**
+   - **Google** (Support email নির্বাচন করে Save করুন)
+3. **Build → Firestore Database → Create database** ক্লিক করে আপনার নিকটবর্তী রিজিয়ন (যেমন: `asia-southeast1`) নির্বাচন করে Production Mode-এ ডেটাবেস তৈরি করুন।
+4. **Project Settings (⚙️) → General → Your apps → Web (`</>`)** থেকে একটি Web App রেজিস্টার করুন এবং `firebaseConfig` মানগুলো কপি করে রাখুন।
+
+---
+
+## ২. প্রোডাকশন Firestore Security Rules প্রয়োগ
+
+এই রিপোজিটরির রুট ফোল্ডারে থাকা `firestore.rules` ফাইলটির সম্পূর্ণ কোড কপি করে **Firebase Console → Firestore Database → Rules** ট্যাবে পেস্ট করুন এবং **Publish** বাটনে ক্লিক করুন।
+
+> **নিরাপত্তা নোট:** `firestore.rules` ফাইলটি `owner` এবং `manager` রোল যাচাই করে—ম্যানেজার কোনো আর্থিক রেকর্ড মুছতে বা নিজের রোল পরিবর্তন করতে পারবেন না। প্রোডাকশনে বিস্তৃত ব্যবহারের আগে নিজস্ব প্রজেক্টের প্রয়োজন অনুযায়ী রুলসগুলো পুনরায় পর্যালোচনা করে নিন।
+
+---
+
+## ৩. লোকাল ডেভেলপমেন্ট
+
+```bash
+npm install
+npm run dev
+```
+
+Firebase কনফিগারেশন সরাসরি রুট ফোল্ডারের `firebase-applet-config.json` ফাইল থেকে লোড হয়, তাই কোনো অতিরিক্ত এনভায়রনমেন্ট ভেরিয়েবল সেট করার প্রয়োজন নেই।
+
+---
+
+## ৪. Vercel-এ ১-ক্লিক ডিপ্লয়মেন্ট
+
+1. প্রজেক্টটি GitHub রিপোজিটরিতে পুশ করুন এবং [Vercel](https://vercel.com/)-এ **Add New Project** দিয়ে ইমপোর্ট করুন।
+2. **Framework Preset:** `Vite` (রুট ফোল্ডারে `vercel.json` SPA rewrite রুল ইতিমধ্যেই যুক্ত আছে)।
+3. **Deploy** ক্লিক করুন। ডিপ্লয় সম্পন্ন হলে আপনার Vercel ডোমেইনটি **Firebase Console → Authentication → Settings → Authorized domains** তালিকায় যুক্ত করুন (Google Sign-In-এর জন্য আবশ্যক)।

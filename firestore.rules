@@ -1,0 +1,410 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // === Core Primitives ===
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidDate(val) {
+      return val is string && val.size() == 10 && val.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isValidMonthKey(val) {
+      return val is string && val.size() == 7 && val.matches('^\\d{4}-\\d{2}$');
+    }
+
+    function isValidPaymentMethod(val) {
+      return val is string && val.size() <= 30 && val in ['নগদ', 'বিকাশ/নগদ', 'ব্যাংক'];
+    }
+
+    function isBootstrappedAdmin() {
+      return isSignedIn()
+        && request.auth.token.email == 'maraju923@gmail.com'
+        && request.auth.token.email_verified == true;
+    }
+
+    function hasUserDoc() {
+      return isSignedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function userRole() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role;
+    }
+
+    function isOwner() {
+      return isBootstrappedAdmin() || (hasUserDoc() && userRole() == 'owner');
+    }
+
+    function isFactoryMember() {
+      return isBootstrappedAdmin() || (hasUserDoc() && userRole() in ['owner', 'manager']);
+    }
+
+    // === Entity Validation Blueprints ===
+    function isValidFactoryMeta(data) {
+      return data.keys().hasAll(['ownerUid', 'factoryName', 'createdAt'])
+        && data.keys().hasOnly(['ownerUid', 'factoryName', 'createdAt'])
+        && isValidId(data.ownerUid)
+        && data.factoryName is string && data.factoryName.size() >= 1 && data.factoryName.size() <= 120
+        && data.createdAt is timestamp;
+    }
+
+    function isValidUser(data, userId) {
+      return data.keys().hasAll(['uid', 'name', 'email', 'role', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'name', 'email', 'role', 'createdAt'])
+        && data.uid == userId
+        && isValidId(data.uid)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 150
+        && data.role is string && data.role in ['owner', 'manager']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidPaymentHistory(list) {
+      return list is list
+        && list.size() <= 50
+        && (list.size() == 0 || (
+          list[0] is map
+          && list[0].keys().hasAll(['date', 'amount', 'method'])
+          && list[0].keys().hasOnly(['date', 'amount', 'method'])
+          && isValidDate(list[0].date)
+          && list[0].amount is number && list[0].amount >= 0
+          && isValidPaymentMethod(list[0].method)
+        ));
+    }
+
+    function isValidIncome(data) {
+      return data.keys().hasAll([
+          'date', 'monthKey', 'partyName', 'workDesc',
+          'totalBill', 'paidAmount', 'dueAmount',
+          'paymentMethod', 'paymentHistory', 'createdBy', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'date', 'monthKey', 'partyName', 'workDesc',
+          'pieces', 'stitchesPerPiece', 'ratePer1000Stitches',
+          'totalBill', 'paidAmount', 'dueAmount',
+          'paymentMethod', 'paymentHistory', 'createdBy', 'createdAt'
+        ])
+        && isValidDate(data.date)
+        && isValidMonthKey(data.monthKey)
+        && data.partyName is string && data.partyName.size() >= 1 && data.partyName.size() <= 120
+        && data.workDesc is string && data.workDesc.size() >= 1 && data.workDesc.size() <= 200
+        && (!('pieces' in data) || (data.pieces is number && data.pieces >= 0))
+        && (!('stitchesPerPiece' in data) || (data.stitchesPerPiece is number && data.stitchesPerPiece >= 0))
+        && (!('ratePer1000Stitches' in data) || (data.ratePer1000Stitches is number && data.ratePer1000Stitches >= 0))
+        && data.totalBill is number && data.totalBill >= 0
+        && data.paidAmount is number && data.paidAmount >= 0 && data.paidAmount <= data.totalBill
+        && data.dueAmount is number && data.dueAmount >= 0 && data.dueAmount <= data.totalBill
+        && isValidPaymentMethod(data.paymentMethod)
+        && isValidPaymentHistory(data.paymentHistory)
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidExpense(data) {
+      return data.keys().hasAll([
+          'date', 'monthKey', 'category', 'description',
+          'amount', 'paymentMethod', 'createdBy', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'date', 'monthKey', 'category', 'description',
+          'amount', 'paymentMethod', 'createdBy', 'createdAt'
+        ])
+        && isValidDate(data.date)
+        && isValidMonthKey(data.monthKey)
+        && data.category is string && data.category.size() <= 60
+        && data.category in [
+          'গাড়ি ভাড়া',
+          'বিদ্যুৎ ও জেনারেটর',
+          'মেশিন মেরামত',
+          'কারখানা ভাড়া',
+          'আপ্যায়ন ও অন্যান্য'
+        ]
+        && data.description is string && data.description.size() >= 1 && data.description.size() <= 240
+        && data.amount is number && data.amount > 0
+        && isValidPaymentMethod(data.paymentMethod)
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidThread(data) {
+      return data.keys().hasAll([
+          'date', 'monthKey', 'supplierName', 'threadType', 'colorCode',
+          'unit', 'quantity', 'unitRate', 'totalCost', 'paidAmount', 'dueAmount',
+          'createdBy', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'date', 'monthKey', 'supplierName', 'threadType', 'colorCode',
+          'unit', 'quantity', 'unitRate', 'totalCost', 'paidAmount', 'dueAmount',
+          'createdBy', 'createdAt'
+        ])
+        && isValidDate(data.date)
+        && isValidMonthKey(data.monthKey)
+        && data.supplierName is string && data.supplierName.size() >= 1 && data.supplierName.size() <= 120
+        && data.threadType is string && data.threadType.size() >= 1 && data.threadType.size() <= 80
+        && data.colorCode is string && data.colorCode.size() <= 60
+        && data.unit is string && data.unit.size() <= 20 && data.unit in ['কোন', 'বক্স', 'রোল', 'কেজি']
+        && data.quantity is number && data.quantity > 0
+        && data.unitRate is number && data.unitRate >= 0
+        && data.totalCost is number && data.totalCost >= 0
+        && data.paidAmount is number && data.paidAmount >= 0 && data.paidAmount <= data.totalCost
+        && data.dueAmount is number && data.dueAmount >= 0 && data.dueAmount <= data.totalCost
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidStaff(data) {
+      return data.keys().hasAll([
+          'name', 'group', 'role', 'phone', 'machineNo',
+          'shift', 'baseSalary', 'active', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'name', 'group', 'role', 'phone', 'machineNo',
+          'shift', 'baseSalary', 'active', 'createdAt'
+        ])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.group is string && data.group.size() <= 30 && data.group in ['অপারেটর', 'কর্মচারী']
+        && data.role is string && data.role.size() >= 1 && data.role.size() <= 80
+        && data.phone is string && data.phone.size() <= 30
+        && data.machineNo is string && data.machineNo.size() <= 40
+        && data.shift is string && data.shift.size() <= 20 && data.shift in ['দিন', 'রাত', 'জেনারেল']
+        && data.baseSalary is number && data.baseSalary >= 0
+        && data.active is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidPayroll(data, payrollId) {
+      return data.keys().hasAll([
+          'monthKey', 'staffId', 'staffName', 'group', 'role', 'machineNo',
+          'baseSalary', 'overtimeAmount', 'bonusAmount', 'advanceDeducted',
+          'netPayable', 'status', 'paidDate', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'monthKey', 'staffId', 'staffName', 'group', 'role', 'machineNo',
+          'baseSalary', 'overtimeAmount', 'bonusAmount', 'advanceDeducted',
+          'netPayable', 'status', 'paidDate', 'updatedAt'
+        ])
+        && isValidMonthKey(data.monthKey)
+        && isValidId(data.staffId)
+        && payrollId == (data.monthKey + '_' + data.staffId)
+        && data.staffName is string && data.staffName.size() >= 1 && data.staffName.size() <= 120
+        && data.group is string && data.group.size() <= 30 && data.group in ['অপারেটর', 'কর্মচারী']
+        && data.role is string && data.role.size() >= 1 && data.role.size() <= 80
+        && data.machineNo is string && data.machineNo.size() <= 40
+        && data.baseSalary is number && data.baseSalary >= 0
+        && data.overtimeAmount is number && data.overtimeAmount >= 0
+        && data.bonusAmount is number && data.bonusAmount >= 0
+        && data.advanceDeducted is number && data.advanceDeducted >= 0
+        && data.netPayable is number
+        && data.status is string && data.status in ['paid', 'unpaid']
+        && data.paidDate is string && (data.paidDate.size() == 0 || isValidDate(data.paidDate))
+        && data.updatedAt is timestamp;
+    }
+
+    // === Collection Rules ===
+
+    // Factory metadata singleton (controls first-owner initialization atomically)
+    match /meta/{metaId} {
+      allow get: if isSignedIn() && metaId == 'factory';
+      allow create: if isSignedIn()
+        && metaId == 'factory'
+        && isValidFactoryMeta(incoming())
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && !exists(/databases/$(database)/documents/meta/factory);
+      allow update: if isSignedIn()
+        && metaId == 'factory'
+        && isValidFactoryMeta(incoming())
+        && isOwner()
+        && incoming().createdAt == existing().createdAt
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().diff(existing()).affectedKeys().hasOnly(['factoryName']);
+      allow delete: if false;
+    }
+
+    // Users collection (PII isolated to self or owner)
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isOwner());
+      allow list: if isOwner();
+      allow create: if isSignedIn()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUser(incoming(), userId)
+        && incoming().createdAt == request.time
+        && (
+          incoming().role == 'manager'
+          || (
+            incoming().role == 'owner' && (
+              isBootstrappedAdmin()
+              || (
+                !exists(/databases/$(database)/documents/meta/factory)
+                && existsAfter(/databases/$(database)/documents/meta/factory)
+                && getAfter(/databases/$(database)/documents/meta/factory).data.ownerUid == request.auth.uid
+              )
+            )
+          )
+        );
+      allow update: if isSignedIn()
+        && isValidId(userId)
+        && isValidUser(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && (
+          (isOwner() && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'name']))
+          || (isOwner() && incoming().diff(existing()).affectedKeys().hasOnly(['role']))
+          || (request.auth.uid == userId && incoming().diff(existing()).affectedKeys().hasOnly(['name']))
+        );
+      allow delete: if isOwner() && isValidId(userId) && request.auth.uid != userId;
+    }
+
+    // Incomes collection (Party billing)
+    match /incomes/{incomeId} {
+      allow get: if isSignedIn() && isValidId(incomeId) && isFactoryMember();
+      allow list: if isFactoryMember();
+      allow create: if isSignedIn()
+        && isValidId(incomeId)
+        && isValidIncome(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && isFactoryMember();
+      allow update: if isSignedIn()
+        && isValidId(incomeId)
+        && isValidIncome(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && (
+          (isOwner() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'date', 'monthKey', 'partyName', 'workDesc',
+            'pieces', 'stitchesPerPiece', 'ratePer1000Stitches',
+            'totalBill', 'paidAmount', 'dueAmount', 'paymentMethod', 'paymentHistory'
+          ]))
+          || (isFactoryMember()
+              && incoming().diff(existing()).affectedKeys().hasOnly(['paidAmount', 'dueAmount', 'paymentHistory'])
+              && incoming().paidAmount >= existing().paidAmount)
+        );
+      allow delete: if isSignedIn() && isValidId(incomeId) && isOwner();
+    }
+
+    // Expenses collection (Daily expenses & transport fares)
+    match /expenses/{expenseId} {
+      allow get: if isSignedIn() && isValidId(expenseId) && isFactoryMember();
+      allow list: if isFactoryMember();
+      allow create: if isSignedIn()
+        && isValidId(expenseId)
+        && isValidExpense(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && isFactoryMember();
+      allow update: if isSignedIn()
+        && isValidId(expenseId)
+        && isValidExpense(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && isOwner()
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'date', 'monthKey', 'category', 'description', 'amount', 'paymentMethod'
+        ]);
+      allow delete: if isSignedIn() && isValidId(expenseId) && isOwner();
+    }
+
+    // Threads collection (Thread & raw material purchases)
+    match /threads/{threadId} {
+      allow get: if isSignedIn() && isValidId(threadId) && isFactoryMember();
+      allow list: if isFactoryMember();
+      allow create: if isSignedIn()
+        && isValidId(threadId)
+        && isValidThread(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && isFactoryMember();
+      allow update: if isSignedIn()
+        && isValidId(threadId)
+        && isValidThread(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && (
+          (isOwner() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'date', 'monthKey', 'supplierName', 'threadType', 'colorCode',
+            'unit', 'quantity', 'unitRate', 'totalCost', 'paidAmount', 'dueAmount'
+          ]))
+          || (isFactoryMember()
+              && incoming().diff(existing()).affectedKeys().hasOnly(['paidAmount', 'dueAmount'])
+              && incoming().paidAmount >= existing().paidAmount)
+        );
+      allow delete: if isSignedIn() && isValidId(threadId) && isOwner();
+    }
+
+    // Staff collection (Operators & general staff)
+    match /staff/{staffId} {
+      allow get: if isSignedIn() && isValidId(staffId) && isFactoryMember();
+      allow list: if isFactoryMember();
+      allow create: if isSignedIn()
+        && isValidId(staffId)
+        && isValidStaff(incoming())
+        && incoming().createdAt == request.time
+        && isOwner();
+      allow update: if isSignedIn()
+        && isValidId(staffId)
+        && isValidStaff(incoming())
+        && incoming().createdAt == existing().createdAt
+        && isOwner()
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'group', 'role', 'phone', 'machineNo', 'shift', 'baseSalary', 'active'
+        ]);
+      allow delete: if isSignedIn() && isValidId(staffId) && isOwner();
+    }
+
+    // Payroll collection (Monthly salary sheets, docId = YYYY-MM_staffId)
+    match /payroll/{payrollId} {
+      allow get: if isSignedIn() && isValidId(payrollId) && isFactoryMember();
+      allow list: if isFactoryMember();
+      allow create: if isSignedIn()
+        && isValidId(payrollId)
+        && isValidPayroll(incoming(), payrollId)
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/staff/$(incoming().staffId))
+        && (
+          isOwner()
+          || (isFactoryMember() && incoming().status == 'unpaid' && incoming().paidDate == '')
+        );
+      allow update: if isSignedIn()
+        && isValidId(payrollId)
+        && isValidPayroll(incoming(), payrollId)
+        && incoming().monthKey == existing().monthKey
+        && incoming().staffId == existing().staffId
+        && incoming().updatedAt == request.time
+        && (
+          (isOwner() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'staffName', 'group', 'role', 'machineNo', 'baseSalary',
+            'overtimeAmount', 'bonusAmount', 'advanceDeducted',
+            'netPayable', 'status', 'paidDate', 'updatedAt'
+          ]))
+          || (isFactoryMember()
+              && existing().status == 'unpaid'
+              && incoming().status == 'unpaid'
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'overtimeAmount', 'bonusAmount', 'advanceDeducted', 'netPayable', 'updatedAt'
+              ]))
+        );
+      allow delete: if isSignedIn() && isValidId(payrollId) && isOwner();
+    }
+  }
+}

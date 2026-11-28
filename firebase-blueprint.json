@@ -1,0 +1,448 @@
+{
+  "entities": {
+    "FactoryMeta": {
+      "title": "FactoryMeta",
+      "description": "Factory metadata singleton recording the initial owner UID and factory display name.",
+      "type": "object",
+      "properties": {
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the first registered factory owner."
+        },
+        "factoryName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Display name of the embroidery factory."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when factory metadata was initialized."
+        }
+      },
+      "required": ["ownerUid", "factoryName", "createdAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Application user profile with role-based access control (owner or manager).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 150
+        },
+        "role": {
+          "type": "string",
+          "enum": ["owner", "manager"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "name", "email", "role", "createdAt"]
+    },
+    "IncomeEntry": {
+      "title": "IncomeEntry",
+      "description": "Party billing and embroidery order income record with payment history.",
+      "type": "object",
+      "properties": {
+        "date": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "monthKey": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 7,
+          "pattern": "^\\d{4}-\\d{2}$"
+        },
+        "partyName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "workDesc": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "pieces": {
+          "type": "number"
+        },
+        "stitchesPerPiece": {
+          "type": "number"
+        },
+        "ratePer1000Stitches": {
+          "type": "number"
+        },
+        "totalBill": {
+          "type": "number"
+        },
+        "paidAmount": {
+          "type": "number"
+        },
+        "dueAmount": {
+          "type": "number"
+        },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["নগদ", "বিকাশ/নগদ", "ব্যাংক"]
+        },
+        "paymentHistory": {
+          "type": "array",
+          "description": "Bounded list (max 50) of payment installments {date, amount, method}."
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "date",
+        "monthKey",
+        "partyName",
+        "workDesc",
+        "totalBill",
+        "paidAmount",
+        "dueAmount",
+        "paymentMethod",
+        "paymentHistory",
+        "createdBy",
+        "createdAt"
+      ]
+    },
+    "ExpenseEntry": {
+      "title": "ExpenseEntry",
+      "description": "Daily factory expense and transport fare entry.",
+      "type": "object",
+      "properties": {
+        "date": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "monthKey": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 7,
+          "pattern": "^\\d{4}-\\d{2}$"
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "গাড়ি ভাড়া",
+            "বিদ্যুৎ ও জেনারেটর",
+            "মেশিন মেরামত",
+            "কারখানা ভাড়া",
+            "আপ্যায়ন ও অন্যান্য"
+          ]
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "amount": {
+          "type": "number"
+        },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["নগদ", "বিকাশ/নগদ", "ব্যাংক"]
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "date",
+        "monthKey",
+        "category",
+        "description",
+        "amount",
+        "paymentMethod",
+        "createdBy",
+        "createdAt"
+      ]
+    },
+    "ThreadPurchase": {
+      "title": "ThreadPurchase",
+      "description": "Thread and raw material purchase ledger with supplier due tracking.",
+      "type": "object",
+      "properties": {
+        "date": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "monthKey": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 7,
+          "pattern": "^\\d{4}-\\d{2}$"
+        },
+        "supplierName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "threadType": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "colorCode": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 60
+        },
+        "unit": {
+          "type": "string",
+          "enum": ["কোন", "বক্স", "রোল", "কেজি"]
+        },
+        "quantity": {
+          "type": "number"
+        },
+        "unitRate": {
+          "type": "number"
+        },
+        "totalCost": {
+          "type": "number"
+        },
+        "paidAmount": {
+          "type": "number"
+        },
+        "dueAmount": {
+          "type": "number"
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "date",
+        "monthKey",
+        "supplierName",
+        "threadType",
+        "colorCode",
+        "unit",
+        "quantity",
+        "unitRate",
+        "totalCost",
+        "paidAmount",
+        "dueAmount",
+        "createdBy",
+        "createdAt"
+      ]
+    },
+    "StaffMember": {
+      "title": "StaffMember",
+      "description": "Machine operator or general staff member profile.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "group": {
+          "type": "string",
+          "enum": ["অপারেটর", "কর্মচারী"]
+        },
+        "role": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "phone": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 30
+        },
+        "machineNo": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 40
+        },
+        "shift": {
+          "type": "string",
+          "enum": ["দিন", "রাত", "জেনারেল"]
+        },
+        "baseSalary": {
+          "type": "number"
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "name",
+        "group",
+        "role",
+        "phone",
+        "machineNo",
+        "shift",
+        "baseSalary",
+        "active",
+        "createdAt"
+      ]
+    },
+    "PayrollRecord": {
+      "title": "PayrollRecord",
+      "description": "Monthly payroll record per staff member with document ID format YYYY-MM_staffId.",
+      "type": "object",
+      "properties": {
+        "monthKey": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 7,
+          "pattern": "^\\d{4}-\\d{2}$"
+        },
+        "staffId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "staffName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "group": {
+          "type": "string",
+          "enum": ["অপারেটর", "কর্মচারী"]
+        },
+        "role": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "machineNo": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 40
+        },
+        "baseSalary": {
+          "type": "number"
+        },
+        "overtimeAmount": {
+          "type": "number"
+        },
+        "bonusAmount": {
+          "type": "number"
+        },
+        "advanceDeducted": {
+          "type": "number"
+        },
+        "netPayable": {
+          "type": "number"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["paid", "unpaid"]
+        },
+        "paidDate": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 10
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "monthKey",
+        "staffId",
+        "staffName",
+        "group",
+        "role",
+        "machineNo",
+        "baseSalary",
+        "overtimeAmount",
+        "bonusAmount",
+        "advanceDeducted",
+        "netPayable",
+        "status",
+        "paidDate",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/meta/{metaId}": {
+      "schema": { "$ref": "#/entities/FactoryMeta" },
+      "description": "Factory metadata singleton document (/meta/factory) tracking initial owner UID."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profiles storing name, email, and RBAC role (owner or manager)."
+    },
+    "/incomes/{incomeId}": {
+      "schema": { "$ref": "#/entities/IncomeEntry" },
+      "description": "Party billing and embroidery order income records."
+    },
+    "/expenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/ExpenseEntry" },
+      "description": "Daily factory expenses and transport fares."
+    },
+    "/threads/{threadId}": {
+      "schema": { "$ref": "#/entities/ThreadPurchase" },
+      "description": "Thread and raw material purchases with supplier dues."
+    },
+    "/staff/{staffId}": {
+      "schema": { "$ref": "#/entities/StaffMember" },
+      "description": "Operator and staff profiles with machine numbers and shifts."
+    },
+    "/payroll/{payrollId}": {
+      "schema": { "$ref": "#/entities/PayrollRecord" },
+      "description": "Monthly payroll sheets keyed by ${monthKey}_${staffId}."
+    }
+  }
+}
