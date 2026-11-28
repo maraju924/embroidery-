@@ -2,6 +2,7 @@ import type {
   ExpenseEntry,
   IncomeEntry,
   PayrollRecord,
+  ProductionOrder,
   StaffMember,
   ThreadPurchase,
   UserProfile,
@@ -22,6 +23,7 @@ export interface DemoDataset {
   threads: ThreadPurchase[];
   staff: StaffMember[];
   payrolls: PayrollRecord[];
+  orders: ProductionOrder[];
 }
 
 export function createDemoDataset(): DemoDataset {
@@ -491,6 +493,89 @@ export function createDemoDataset(): DemoDataset {
     },
   ];
 
+  const orders: ProductionOrder[] = [
+    {
+      id: 'ord_1',
+      orderDate: `${curr}-21`,
+      deliveryDate: `${curr}-28`,
+      monthKey: curr,
+      partyName: 'আরাফাত ফ্যাশন হাউস',
+      designName: 'নতুন ঈদ পাঞ্জাবি গলা ও প্লেট (গোল্ডেন জরি)',
+      machineNo: 'মেশিন #০১',
+      operatorName: 'মোঃ রফিকুল ইসলাম',
+      totalPieces: 400,
+      completedPieces: 260,
+      stitchesPerPiece: 16500,
+      ratePer1000Stitches: 12,
+      estimatedBill: 79200,
+      status: 'চলমান',
+      billed: false,
+      notes: 'সোনালী জরি #১০১ ব্যবহার হবে',
+      createdBy: 'demo-owner',
+      createdAt: `${curr}-21T09:00:00.000Z`,
+    },
+    {
+      id: 'ord_2',
+      orderDate: `${curr}-19`,
+      deliveryDate: `${curr}-26`,
+      monthKey: curr,
+      partyName: 'নূরজাহান টেক্সটাইল',
+      designName: 'থ্রি-পিস ফ্রন্ট অল-ওভার ভিসকস ডিজাইন',
+      machineNo: 'মেশিন #০২',
+      operatorName: 'মোঃ জসিম উদ্দিন',
+      totalPieces: 250,
+      completedPieces: 250,
+      stitchesPerPiece: 22000,
+      ratePer1000Stitches: 14,
+      estimatedBill: 77000,
+      status: 'সম্পন্ন',
+      billed: false,
+      notes: 'কোয়ালিটি চেক শেষ, ডেলিভারির জন্য প্রস্তুত',
+      createdBy: 'demo-manager',
+      createdAt: `${curr}-19T10:30:00.000Z`,
+    },
+    {
+      id: 'ord_3',
+      orderDate: `${curr}-23`,
+      deliveryDate: `${curr}-30`,
+      monthKey: curr,
+      partyName: 'রয়েল পাঞ্জাবি কালেকশন',
+      designName: 'কাবলি বুকের কাজ ও কলার বর্ডার',
+      machineNo: 'মেশিন #০৩',
+      operatorName: 'কামরুল হাসান',
+      totalPieces: 300,
+      completedPieces: 0,
+      stitchesPerPiece: 15000,
+      ratePer1000Stitches: 13,
+      estimatedBill: 58500,
+      status: 'অপেক্ষমান',
+      billed: false,
+      notes: 'কাপড় কাটিং থেকে আসার অপেক্ষায়',
+      createdBy: 'demo-manager',
+      createdAt: `${curr}-23T11:00:00.000Z`,
+    },
+    {
+      id: 'ord_4',
+      orderDate: `${curr}-12`,
+      deliveryDate: `${curr}-18`,
+      monthKey: curr,
+      partyName: 'আরাফাত ফ্যাশন হাউস',
+      designName: 'পাঞ্জাবি গলা ও হাতা জরি ওয়ার্ক',
+      machineNo: 'মেশিন #০১',
+      operatorName: 'মোঃ রফিকুল ইসলাম',
+      totalPieces: 350,
+      completedPieces: 350,
+      stitchesPerPiece: 18000,
+      ratePer1000Stitches: 12,
+      estimatedBill: 75600,
+      status: 'ডেলিভারি',
+      billed: true,
+      notes: 'বিল তৈরি ও ডেলিভারি সম্পন্ন',
+      createdBy: 'demo-owner',
+      createdAt: `${curr}-12T08:00:00.000Z`,
+    },
+  ];
+
   return {
     factoryName: 'এমব্রয়ডারি হিসাব',
     users,
@@ -499,5 +584,6 @@ export function createDemoDataset(): DemoDataset {
     threads,
     staff,
     payrolls,
+    orders,
   };
 }

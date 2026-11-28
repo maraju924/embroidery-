@@ -1,4 +1,7 @@
+import { useMemo, useState } from 'react';
 import {
+  Area,
+  AreaChart,
   Bar,
   BarChart,
   CartesianGrid,
@@ -10,20 +13,43 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { Lock, Plus } from 'lucide-react';
+import { ClipboardList, Lock, Plus } from 'lucide-react';
 import { DashboardSkeleton } from '../components/SkeletonLoader';
 import { useAuth } from '../context/AuthContext';
 import { useData } from '../context/DataContext';
 import type { AppTab } from '../types';
+import { computeMultiMonthTrend, computePercentDelta } from '../utils/calculations';
 import { formatDateBD, formatMonthLabel, formatTaka } from '../utils/formatters';
 
 interface DashboardPageProps {
   onNavigate: (tab: AppTab, openNewModal?: boolean) => void;
 }
 
+type ChartMode = 'current' | 'trend';
+
 export function DashboardPage({ onNavigate }: DashboardPageProps) {
   const { isOwner } = useAuth();
-  const { loadingData, selectedMonth, summary } = useData();
+  const { loadingData, selectedMonth, summary, orders, incomes, expenses, threads, staff, payrolls } =
+    useData();
+  const [chartMode, setChartMode] = useState<ChartMode>('current');
+
+  const activeOrdersCount = useMemo(
+    () => orders.filter((o) => o.status === 'চলমান' || o.status === 'অপেক্ষমান').length,
+    [orders]
+  );
+
+  const trendData = useMemo(
+    () => computeMultiMonthTrend(selectedMonth, incomes, expenses, threads, staff, payrolls, 6),
+    [selectedMonth, incomes, expenses, threads, staff, payrolls]
+  );
+
+  const prevMonthPoint = trendData.length >= 2 ? trendData[trendData.length - 2] : null;
+  const incomeDelta = prevMonthPoint
+    ? computePercentDelta(summary.totalCashIncome, prevMonthPoint.income)
+    : null;
+  const expenseDelta = prevMonthPoint
+    ? computePercentDelta(summary.totalCashExpense, prevMonthPoint.expense)
+    : null;
 
   if (loadingData) {
     return <DashboardSkeleton />;
@@ -36,7 +62,7 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
       {/* Action Row */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm font-medium text-slate-600">{formatMonthLabel(selectedMonth)}</p>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => onNavigate('incomes', true)}
@@ -55,6 +81,14 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
           </button>
           <button
             type="button"
+            onClick={() => onNavigate('orders')}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-medium transition-colors whitespace-nowrap"
+          >
+            <ClipboardList className="w-3.5 h-3.5 text-teal-700" />
+            চলমান অর্ডার ({activeOrdersCount})
+          </button>
+          <button
+            type="button"
             onClick={() => onNavigate('threads', true)}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-medium transition-colors whitespace-nowrap"
           >
@@ -70,7 +104,19 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
         className="bg-white border border-slate-200/90 rounded-xl grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-200/80"
       >
         <div className="p-5">
-          <p className="text-xs text-slate-500">মোট নগদ আয়</p>
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs text-slate-500">মোট নগদ আয়</p>
+            {incomeDelta !== null && (
+              <span
+                className={`text-[11px] font-medium tabular-nums ${
+                  incomeDelta >= 0 ? 'text-emerald-600' : 'text-rose-600'
+                }`}
+              >
+                {incomeDelta >= 0 ? '+' : ''}
+                {incomeDelta}%
+              </span>
+            )}
+          </div>
           <p className="text-2xl font-bold text-emerald-700 tabular-nums mt-1.5">
             {formatTaka(summary.totalCashIncome)}
           </p>
@@ -80,7 +126,19 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
         </div>
 
         <div className="p-5">
-          <p className="text-xs text-slate-500">মোট ব্যয়</p>
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs text-slate-500">মোট ব্যয়</p>
+            {expenseDelta !== null && (
+              <span
+                className={`text-[11px] font-medium tabular-nums ${
+                  expenseDelta <= 0 ? 'text-emerald-600' : 'text-rose-600'
+                }`}
+              >
+                {expenseDelta >= 0 ? '+' : ''}
+                {expenseDelta}%
+              </span>
+            )}
+          </div>
           <p className="text-2xl font-bold text-rose-600 tabular-nums mt-1.5">
             {formatTaka(summary.totalCashExpense)}
           </p>
@@ -171,46 +229,126 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
         </button>
       </section>
 
-      {/* Two Minimal Charts */}
+      {/* Two Minimal Charts (with 6-Month Trend Toggle) */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         <div className="lg:col-span-7 bg-white border border-slate-200/90 rounded-xl p-5">
-          <h2 className="text-sm font-semibold text-slate-900 mb-4">আয় বনাম ব্যয়</h2>
-          <div className="h-60 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart
-                data={summary.barChartData}
-                margin={{ top: 6, right: 8, left: 0, bottom: 0 }}
+          <div className="flex items-center justify-between gap-2 mb-4">
+            <h2 className="text-sm font-semibold text-slate-900">
+              {chartMode === 'current' ? 'আয় বনাম ব্যয়' : '৬ মাসের আয় ও ব্যয়ের ট্রেন্ড'}
+            </h2>
+            <div className="inline-flex items-center p-0.5 bg-slate-100 rounded-lg">
+              <button
+                type="button"
+                onClick={() => setChartMode('current')}
+                className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors ${
+                  chartMode === 'current'
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'text-slate-500 hover:text-slate-900'
+                }`}
               >
-                <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
-                <XAxis
-                  dataKey="name"
-                  tick={{ fontSize: 11, fill: '#64748b' }}
-                  axisLine={{ stroke: '#e2e8f0' }}
-                  tickLine={false}
-                />
-                <YAxis
-                  tick={{ fontSize: 11, fill: '#94a3b8' }}
-                  axisLine={false}
-                  tickLine={false}
-                  tickFormatter={(val: number) =>
-                    val >= 1000 ? `${Math.round(val / 1000)}k` : String(val)
-                  }
-                />
-                <Tooltip
-                  formatter={(value: unknown) => [formatTaka(Number(value || 0)), 'টাকা']}
-                  contentStyle={{
-                    borderRadius: '8px',
-                    border: '1px solid #e2e8f0',
-                    fontSize: '12px',
-                  }}
-                />
-                <Bar dataKey="amount" radius={[5, 5, 0, 0]} maxBarSize={42} isAnimationActive={false}>
-                  {summary.barChartData.map((entry, idx) => (
-                    <Cell key={idx} fill={entry.fill} />
-                  ))}
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
+                এই মাস
+              </button>
+              <button
+                type="button"
+                onClick={() => setChartMode('trend')}
+                className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors ${
+                  chartMode === 'trend'
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'text-slate-500 hover:text-slate-900'
+                }`}
+              >
+                ৬ মাসের ট্রেন্ড
+              </button>
+            </div>
+          </div>
+
+          <div className="h-60 w-full">
+            {chartMode === 'current' ? (
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart
+                  data={summary.barChartData}
+                  margin={{ top: 6, right: 8, left: 0, bottom: 0 }}
+                >
+                  <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
+                  <XAxis
+                    dataKey="name"
+                    tick={{ fontSize: 11, fill: '#64748b' }}
+                    axisLine={{ stroke: '#e2e8f0' }}
+                    tickLine={false}
+                  />
+                  <YAxis
+                    tick={{ fontSize: 11, fill: '#94a3b8' }}
+                    axisLine={false}
+                    tickLine={false}
+                    tickFormatter={(val: number) =>
+                      val >= 1000 ? `${Math.round(val / 1000)}k` : String(val)
+                    }
+                  />
+                  <Tooltip
+                    formatter={(value: unknown) => [formatTaka(Number(value || 0)), 'টাকা']}
+                    contentStyle={{
+                      borderRadius: '8px',
+                      border: '1px solid #e2e8f0',
+                      fontSize: '12px',
+                    }}
+                  />
+                  <Bar dataKey="amount" radius={[5, 5, 0, 0]} maxBarSize={42} isAnimationActive={false}>
+                    {summary.barChartData.map((entry, idx) => (
+                      <Cell key={idx} fill={entry.fill} />
+                    ))}
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            ) : (
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart data={trendData} margin={{ top: 6, right: 8, left: 0, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
+                  <XAxis
+                    dataKey="shortLabel"
+                    tick={{ fontSize: 11, fill: '#64748b' }}
+                    axisLine={{ stroke: '#e2e8f0' }}
+                    tickLine={false}
+                  />
+                  <YAxis
+                    tick={{ fontSize: 11, fill: '#94a3b8' }}
+                    axisLine={false}
+                    tickLine={false}
+                    tickFormatter={(val: number) =>
+                      val >= 1000 ? `${Math.round(val / 1000)}k` : String(val)
+                    }
+                  />
+                  <Tooltip
+                    formatter={(value: unknown, name: unknown) => [
+                      formatTaka(Number(value || 0)),
+                      name === 'income' ? 'নগদ আয়' : 'মোট ব্যয়',
+                    ]}
+                    contentStyle={{
+                      borderRadius: '8px',
+                      border: '1px solid #e2e8f0',
+                      fontSize: '12px',
+                    }}
+                  />
+                  <Area
+                    type="monotone"
+                    dataKey="income"
+                    stroke="#059669"
+                    fill="#d1fae5"
+                    fillOpacity={0.5}
+                    strokeWidth={2}
+                    isAnimationActive={false}
+                  />
+                  <Area
+                    type="monotone"
+                    dataKey="expense"
+                    stroke="#e11d48"
+                    fill="#ffe4e6"
+                    fillOpacity={0.4}
+                    strokeWidth={2}
+                    isAnimationActive={false}
+                  />
+                </AreaChart>
+              </ResponsiveContainer>
+            )}
           </div>
         </div>
 

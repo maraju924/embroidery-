@@ -2,11 +2,20 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildCsvWithBom,
+  buildPartyDueReminderText,
+  buildPartyInvoiceText,
+  buildPayslipText,
   calculateDue,
   calculatePayrollNetPayable,
   calculateStitchBill,
   calculateThreadTotal,
+  computeAllTimePartyLedgers,
+  computeAllTimeSupplierLedgers,
   computeMonthlySummary,
+  computeMultiMonthTrend,
+  computeOrderProgressPercent,
+  computePaymentChannelBreakdown,
+  computePercentDelta,
   getPayrollCashPaid,
 } from './calculations';
 import { formatDateBD, formatIndianNumber, formatTaka } from './formatters';
@@ -105,3 +114,73 @@ test('CSV export prepends UTF-8 BOM and escapes commas/quotes cleanly', () => {
   assert.ok(csv.startsWith('\uFEFF'));
   assert.ok(csv.includes('"আরাফাত, ""রয়েল"" ফ্যাশন"'));
 });
+
+test('Multi-month trend and percentage delta compute accurately', () => {
+  const demo = createDemoDataset();
+  const currMonth = demo.incomes[0].monthKey;
+  const trend = computeMultiMonthTrend(
+    currMonth,
+    demo.incomes,
+    demo.expenses,
+    demo.threads,
+    demo.staff,
+    demo.payrolls,
+    6
+  );
+  assert.equal(trend.length, 6);
+  assert.equal(trend[5].monthKey, currMonth);
+  assert.equal(trend[5].income, 242000);
+  assert.equal(computePercentDelta(150, 100), 50);
+  assert.equal(computePercentDelta(80, 100), -20);
+  assert.equal(computePercentDelta(100, 0), null);
+});
+
+test('Party invoice summary text formats bill, stitch details, and due cleanly', () => {
+  const demo = createDemoDataset();
+  const text = buildPartyInvoiceText(
+    'এমব্রয়ডারি হিসাব',
+    demo.incomes[0],
+    formatDateBD(demo.incomes[0].date),
+    formatTaka
+  );
+  assert.ok(text.includes('এমব্রয়ডারি হিসাব'));
+  assert.ok(text.includes(demo.incomes[0].partyName));
+  assert.ok(text.includes('মোট বিল'));
+});
+
+test('Order progress, payment channel breakdown, and all-time ledgers compute accurately', () => {
+  const demo = createDemoDataset();
+  assert.equal(computeOrderProgressPercent(150, 300), 50);
+  assert.equal(computeOrderProgressPercent(400, 300), 100);
+  assert.equal(computeOrderProgressPercent(10, 0), 0);
+
+  const partyLedgers = computeAllTimePartyLedgers(demo.incomes);
+  const arafat = partyLedgers.find((p) => p.partyName === 'আরাফাত ফ্যাশন হাউস');
+  assert.ok(arafat);
+  // Across 2 months: 75600 + 67200 = 142800
+  assert.equal(arafat.totalBilled, 142800);
+  assert.equal(arafat.totalDue, 20600);
+
+  const supplierLedgers = computeAllTimeSupplierLedgers(demo.threads);
+  const bismillah = supplierLedgers.find((s) => s.supplierName === 'বিসমিল্লাহ সুতা ঘর');
+  assert.ok(bismillah);
+  assert.equal(bismillah.totalCost, 30800);
+  assert.equal(bismillah.totalDue, 4800);
+
+  const curr = demo.incomes[0].monthKey;
+  const channels = computePaymentChannelBreakdown(
+    demo.incomes.filter((i) => i.monthKey === curr),
+    demo.expenses.filter((e) => e.monthKey === curr),
+    demo.threads.filter((t) => t.monthKey === curr),
+    50200
+  );
+  const totalIn = channels.reduce((s, c) => s + c.cashIn, 0);
+  assert.equal(totalIn, 242000);
+
+  const slip = buildPayslipText('এমব্রয়ডারি হিসাব', 'নভেম্বর 2026', demo.payrolls[0], formatTaka);
+  assert.ok(slip.includes(demo.payrolls[0].staffName));
+  const reminder = buildPartyDueReminderText('এমব্রয়ডারি হিসাব', arafat, formatTaka);
+  assert.ok(reminder.includes('আরাফাত ফ্যাশন হাউস'));
+});
+
+

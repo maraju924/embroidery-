@@ -16,8 +16,10 @@ import { handleFirestoreError, OperationType } from './errors';
 import type {
   ExpenseEntry,
   IncomeEntry,
+  OrderStatus,
   PaymentHistoryItem,
   PayrollRecord,
+  ProductionOrder,
   StaffMember,
   ThreadPurchase,
   UserProfile,
@@ -291,6 +293,41 @@ export async function collectIncomeDueDoc(
   }
 }
 
+export async function updateIncomeDoc(
+  entry: IncomeEntry,
+  input: NewIncomeInput
+): Promise<void> {
+  const firestore = requireDb();
+  const totalBill = Math.max(0, Math.round(input.totalBill));
+  const paidAmount = Math.min(totalBill, Math.max(0, Math.round(input.paidAmount)));
+  const dueAmount = calculateDue(totalBill, paidAmount);
+
+  const payload: Record<string, unknown> = {
+    date: input.date,
+    monthKey: getMonthKeyFromDate(input.date),
+    partyName: clampString(input.partyName, 120),
+    workDesc: clampString(input.workDesc, 200),
+    totalBill,
+    paidAmount,
+    dueAmount,
+    paymentMethod: input.paymentMethod,
+  };
+
+  if (typeof input.pieces === 'number' && input.pieces > 0) payload.pieces = input.pieces;
+  if (typeof input.stitchesPerPiece === 'number' && input.stitchesPerPiece > 0) {
+    payload.stitchesPerPiece = input.stitchesPerPiece;
+  }
+  if (typeof input.ratePer1000Stitches === 'number' && input.ratePer1000Stitches > 0) {
+    payload.ratePer1000Stitches = input.ratePer1000Stitches;
+  }
+
+  try {
+    await updateDoc(doc(firestore, 'incomes', entry.id), payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `incomes/${entry.id}`);
+  }
+}
+
 export async function deleteIncomeDoc(id: string): Promise<void> {
   const firestore = requireDb();
   try {
@@ -349,6 +386,22 @@ export async function createExpenseDoc(input: NewExpenseInput, createdBy: string
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, `expenses/${ref.id}`);
+  }
+}
+
+export async function updateExpenseDoc(id: string, input: NewExpenseInput): Promise<void> {
+  const firestore = requireDb();
+  try {
+    await updateDoc(doc(firestore, 'expenses', id), {
+      date: input.date,
+      monthKey: getMonthKeyFromDate(input.date),
+      category: input.category,
+      description: clampString(input.description, 240),
+      amount: Math.max(1, Math.round(input.amount)),
+      paymentMethod: input.paymentMethod,
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `expenses/${id}`);
   }
 }
 
@@ -440,6 +493,31 @@ export async function paySupplierDueDoc(entry: ThreadPurchase, payAmount: number
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `threads/${entry.id}`);
+  }
+}
+
+export async function updateThreadDoc(id: string, input: NewThreadInput): Promise<void> {
+  const firestore = requireDb();
+  const totalCost = Math.max(0, Math.round(input.totalCost));
+  const paidAmount = Math.min(totalCost, Math.max(0, Math.round(input.paidAmount)));
+  const dueAmount = calculateDue(totalCost, paidAmount);
+
+  try {
+    await updateDoc(doc(firestore, 'threads', id), {
+      date: input.date,
+      monthKey: getMonthKeyFromDate(input.date),
+      supplierName: clampString(input.supplierName, 120),
+      threadType: clampString(input.threadType, 80),
+      colorCode: clampString(input.colorCode, 60),
+      unit: input.unit,
+      quantity: Math.max(0.01, Number(input.quantity)),
+      unitRate: Math.max(0, Number(input.unitRate)),
+      totalCost,
+      paidAmount,
+      dueAmount,
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `threads/${id}`);
   }
 }
 
@@ -634,5 +712,119 @@ export async function upsertPayrollDoc(
     }
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, `payroll/${docId}`);
+  }
+}
+
+// === Production Orders ===
+
+export function subscribeOrders(onData: (items: ProductionOrder[]) => void): Unsubscribe {
+  const firestore = requireDb();
+  return onSnapshot(
+    collection(firestore, 'orders'),
+    (snap) => {
+      const list: ProductionOrder[] = snap.docs
+        .map((d): ProductionOrder => {
+          const data = d.data();
+          const rawStatus = String(data.status || 'অপেক্ষমান');
+          const status: OrderStatus =
+            rawStatus === 'চলমান' ||
+            rawStatus === 'সম্পন্ন' ||
+            rawStatus === 'ডেলিভারি'
+              ? rawStatus
+              : 'অপেক্ষমান';
+          return {
+            id: d.id,
+            orderDate: String(data.orderDate || ''),
+            deliveryDate: String(data.deliveryDate || ''),
+            monthKey: String(data.monthKey || ''),
+            partyName: String(data.partyName || ''),
+            designName: String(data.designName || ''),
+            machineNo: String(data.machineNo || ''),
+            operatorName: String(data.operatorName || ''),
+            totalPieces: Number(data.totalPieces || 0),
+            completedPieces: Number(data.completedPieces || 0),
+            stitchesPerPiece: Number(data.stitchesPerPiece || 0),
+            ratePer1000Stitches: Number(data.ratePer1000Stitches || 0),
+            estimatedBill: Number(data.estimatedBill || 0),
+            status,
+            billed: Boolean(data.billed),
+            notes: String(data.notes || ''),
+            createdBy: String(data.createdBy || ''),
+            createdAt: toIsoString(data.createdAt),
+          };
+        })
+        .sort((a, b) => b.orderDate.localeCompare(a.orderDate));
+      onData(list);
+    },
+    (error) => {
+      handleFirestoreError(error, OperationType.LIST, 'orders');
+    }
+  );
+}
+
+export type NewOrderInput = Omit<
+  ProductionOrder,
+  'id' | 'monthKey' | 'billed' | 'createdBy' | 'createdAt'
+>;
+
+export async function createOrderDoc(input: NewOrderInput, createdBy: string): Promise<void> {
+  const firestore = requireDb();
+  const ref = doc(collection(firestore, 'orders'));
+  const totalPieces = Math.max(1, Math.round(input.totalPieces));
+  const completedPieces = Math.min(totalPieces, Math.max(0, Math.round(input.completedPieces)));
+
+  try {
+    await setDoc(ref, {
+      orderDate: input.orderDate,
+      deliveryDate: input.deliveryDate,
+      monthKey: getMonthKeyFromDate(input.orderDate),
+      partyName: clampString(input.partyName, 120),
+      designName: clampString(input.designName, 200),
+      machineNo: clampString(input.machineNo, 40),
+      operatorName: clampString(input.operatorName, 100),
+      totalPieces,
+      completedPieces,
+      stitchesPerPiece: Math.max(0, Math.round(input.stitchesPerPiece)),
+      ratePer1000Stitches: Math.max(0, Number(input.ratePer1000Stitches)),
+      estimatedBill: Math.max(0, Math.round(input.estimatedBill)),
+      status: input.status,
+      billed: false,
+      notes: clampString(input.notes, 300),
+      createdBy,
+      createdAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `orders/${ref.id}`);
+  }
+}
+
+export async function updateOrderProgressDoc(
+  order: ProductionOrder,
+  patch: Partial<Pick<ProductionOrder, 'completedPieces' | 'status' | 'billed' | 'machineNo' | 'operatorName' | 'notes'>>
+): Promise<void> {
+  const firestore = requireDb();
+  const payload: Record<string, unknown> = {};
+  if (patch.completedPieces !== undefined) {
+    payload.completedPieces = Math.min(order.totalPieces, Math.max(0, Math.round(patch.completedPieces)));
+  }
+  if (patch.status !== undefined) payload.status = patch.status;
+  if (patch.billed !== undefined) payload.billed = patch.billed;
+  if (patch.machineNo !== undefined) payload.machineNo = clampString(patch.machineNo, 40);
+  if (patch.operatorName !== undefined) payload.operatorName = clampString(patch.operatorName, 100);
+  if (patch.notes !== undefined) payload.notes = clampString(patch.notes, 300);
+
+  try {
+    await updateDoc(doc(firestore, 'orders', order.id), payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `orders/${order.id}`);
+  }
+}
+
+export async function deleteOrderDoc(id: string): Promise<void> {
+  const firestore = requireDb();
+  try {
+    await deleteDoc(doc(firestore, 'orders', id));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `orders/${id}`);
   }
 }

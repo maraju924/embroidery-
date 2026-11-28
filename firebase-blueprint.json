@@ -413,6 +413,107 @@
         "paidDate",
         "updatedAt"
       ]
+    },
+    "ProductionOrder": {
+      "title": "ProductionOrder",
+      "description": "Embroidery machine production order tracking pieces, stitch rate, progress, and billing conversion.",
+      "type": "object",
+      "properties": {
+        "orderDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "deliveryDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "monthKey": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 7,
+          "pattern": "^\\d{4}-\\d{2}$"
+        },
+        "partyName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "designName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "machineNo": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 40
+        },
+        "operatorName": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 100
+        },
+        "totalPieces": {
+          "type": "number"
+        },
+        "completedPieces": {
+          "type": "number"
+        },
+        "stitchesPerPiece": {
+          "type": "number"
+        },
+        "ratePer1000Stitches": {
+          "type": "number"
+        },
+        "estimatedBill": {
+          "type": "number"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["অপেক্ষমান", "চলমান", "সম্পন্ন", "ডেলিভারি"]
+        },
+        "billed": {
+          "type": "boolean"
+        },
+        "notes": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 300
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "orderDate",
+        "deliveryDate",
+        "monthKey",
+        "partyName",
+        "designName",
+        "machineNo",
+        "operatorName",
+        "totalPieces",
+        "completedPieces",
+        "stitchesPerPiece",
+        "ratePer1000Stitches",
+        "estimatedBill",
+        "status",
+        "billed",
+        "notes",
+        "createdBy",
+        "createdAt"
+      ]
     }
   },
   "firestore": {
@@ -443,6 +544,10 @@
     "/payroll/{payrollId}": {
       "schema": { "$ref": "#/entities/PayrollRecord" },
       "description": "Monthly payroll sheets keyed by ${monthKey}_${staffId}."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/ProductionOrder" },
+      "description": "Machine production orders tracking piece progress, delivery deadlines, and billing conversion."
     }
   }
 }

@@ -2,12 +2,15 @@ import { useCallback, useEffect, useState } from 'react';
 import { AuthPage } from './components/AuthPage';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { Layout } from './components/Layout';
+import { OfflineIndicator, PWAInstallPrompt } from './components/PWAInstallPrompt';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { DataProvider } from './context/DataContext';
 import { ToastProvider } from './context/ToastContext';
 import { DashboardPage } from './pages/DashboardPage';
 import { ExpensesPage } from './pages/ExpensesPage';
 import { IncomePage } from './pages/IncomePage';
+import { OrdersPage } from './pages/OrdersPage';
+import { PartiesPage } from './pages/PartiesPage';
 import { PayrollPage } from './pages/PayrollPage';
 import { ReportsPage } from './pages/ReportsPage';
 import { SettingsPage } from './pages/SettingsPage';
@@ -43,13 +46,25 @@ function AppShell() {
   }
 
   if (!user) {
-    return <AuthPage />;
+    return (
+      <>
+        <AuthPage />
+        <PWAInstallPrompt />
+        <OfflineIndicator />
+      </>
+    );
   }
 
   return (
     <DataProvider>
-      <Layout activeTab={activeTab} onSelectTab={(tab) => handleNavigate(tab, false)}>
+      <Layout activeTab={activeTab} onNavigate={handleNavigate}>
         {activeTab === 'dashboard' && <DashboardPage onNavigate={handleNavigate} />}
+        {activeTab === 'orders' && (
+          <OrdersPage
+            autoOpenNew={autoOpenModalTab === 'orders'}
+            onAutoOpenHandled={clearAutoOpen}
+          />
+        )}
         {activeTab === 'incomes' && (
           <IncomePage
             autoOpenNew={autoOpenModalTab === 'incomes'}
@@ -68,10 +83,13 @@ function AppShell() {
             onAutoOpenHandled={clearAutoOpen}
           />
         )}
+        {activeTab === 'parties' && <PartiesPage />}
         {activeTab === 'payroll' && <PayrollPage />}
         {activeTab === 'reports' && <ReportsPage />}
         {activeTab === 'settings' && <SettingsPage />}
       </Layout>
+      <PWAInstallPrompt />
+      <OfflineIndicator />
     </DataProvider>
   );
 }

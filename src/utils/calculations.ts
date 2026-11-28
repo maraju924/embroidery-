@@ -348,3 +348,253 @@ export function buildCsvWithBom(
   const dataLines = rows.map((row) => row.map(escapeCell).join(','));
   return `\uFEFF${[headerLine, ...dataLines].join('\r\n')}`;
 }
+
+export interface MonthlyTrendPoint {
+  monthKey: string;
+  shortLabel: string;
+  income: number;
+  expense: number;
+  profit: number;
+}
+
+const BN_SHORT_MONTHS = [
+  'জানু',
+  'ফেব্রু',
+  'মার্চ',
+  'এপ্রিল',
+  'মে',
+  'জুন',
+  'জুলাই',
+  'আগস্ট',
+  'সেপ্টে',
+  'অক্টো',
+  'নভে',
+  'ডিসে',
+];
+
+/**
+ * Returns the previous N months (inclusive of anchorMonthKey) in chronological order.
+ */
+export function getTrailingMonthKeys(anchorMonthKey: string, count = 6): string[] {
+  const [yStr, mStr] = anchorMonthKey.split('-');
+  const year = Number(yStr);
+  const monthIdx = Number(mStr) - 1;
+  if (!Number.isFinite(year) || !Number.isFinite(monthIdx)) {
+    return [anchorMonthKey];
+  }
+  const result: string[] = [];
+  for (let i = count - 1; i >= 0; i--) {
+    const d = new Date(year, monthIdx - i, 1);
+    result.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
+  }
+  return result;
+}
+
+/**
+ * Computes a 6-month Income / Expense / Net Profit trend series ending at anchorMonthKey.
+ */
+export function computeMultiMonthTrend(
+  anchorMonthKey: string,
+  incomes: IncomeEntry[],
+  expenses: ExpenseEntry[],
+  threads: ThreadPurchase[],
+  staff: StaffMember[],
+  payrolls: PayrollRecord[],
+  months = 6
+): MonthlyTrendPoint[] {
+  const keys = getTrailingMonthKeys(anchorMonthKey, months);
+  return keys.map((mk) => {
+    const summary = computeMonthlySummary(mk, incomes, expenses, threads, staff, payrolls);
+    const [, mStr] = mk.split('-');
+    const shortLabel = BN_SHORT_MONTHS[Number(mStr) - 1] || mk;
+    return {
+      monthKey: mk,
+      shortLabel,
+      income: summary.totalCashIncome,
+      expense: summary.totalCashExpense,
+      profit: summary.netCashProfit,
+    };
+  });
+}
+
+/**
+ * Computes rounded percentage change vs previous value, returning null when previous is 0.
+ */
+export function computePercentDelta(current: number, previous: number): number | null {
+  if (!Number.isFinite(previous) || previous <= 0) return null;
+  return Math.round(((current - previous) / previous) * 100);
+}
+
+/**
+ * Formats a clean plain-text Bengali bill summary suitable for WhatsApp / SMS sharing.
+ */
+export function buildPartyInvoiceText(
+  factoryName: string,
+  entry: IncomeEntry,
+  formattedDate: string,
+  formatCurrency: (n: number) => string
+): string {
+  const lines = [
+    `*${factoryName}* — পার্টি বিল রসিদ`,
+    `তারিখ: ${formattedDate}`,
+    `পার্টি: ${entry.partyName}`,
+    `কাজের বিবরণ: ${entry.workDesc}`,
+  ];
+  if (entry.pieces && entry.stitchesPerPiece && entry.ratePer1000Stitches) {
+    lines.push(
+      `হিসাব: ${entry.pieces} পিস × ${entry.stitchesPerPiece.toLocaleString('en-IN')} স্টিচ @ ${formatCurrency(entry.ratePer1000Stitches)}/১০০০`
+    );
+  }
+  lines.push(`মোট বিল: ${formatCurrency(entry.totalBill)}`);
+  lines.push(`নগদ জমা: ${formatCurrency(entry.paidAmount)}`);
+  lines.push(
+    entry.dueAmount > 0
+      ? `বকেয়া: ${formatCurrency(entry.dueAmount)}`
+      : `স্ট্যাটাস: সম্পূর্ণ পরিশোধিত`
+  );
+  return lines.join('\n');
+}
+
+/**
+ * Computes order completion percentage clamped between 0 and 100.
+ */
+export function computeOrderProgressPercent(completedPieces: number, totalPieces: number): number {
+  if (!Number.isFinite(totalPieces) || totalPieces <= 0) return 0;
+  const safeCompleted = Number.isFinite(completedPieces) ? Math.max(0, completedPieces) : 0;
+  return Math.min(100, Math.round((safeCompleted / totalPieces) * 100));
+}
+
+/**
+ * Aggregates cash inflow, outflow, and net balance by payment channel for a selected month.
+ */
+export function computePaymentChannelBreakdown(
+  monthIncomes: IncomeEntry[],
+  monthExpenses: ExpenseEntry[],
+  monthThreads: ThreadPurchase[],
+  monthPayrollCashPaid: number
+): Array<{ method: 'নগদ' | 'বিকাশ/নগদ' | 'ব্যাংক'; cashIn: number; cashOut: number; net: number }> {
+  const methods: Array<'নগদ' | 'বিকাশ/নগদ' | 'ব্যাংক'> = ['নগদ', 'বিকাশ/নগদ', 'ব্যাংক'];
+  const inMap = new Map<string, number>();
+  const outMap = new Map<string, number>();
+
+  for (const inc of monthIncomes) {
+    if (inc.paymentHistory.length > 0) {
+      for (const h of inc.paymentHistory) {
+        inMap.set(h.method, (inMap.get(h.method) || 0) + h.amount);
+      }
+    } else if (inc.paidAmount > 0) {
+      inMap.set(inc.paymentMethod, (inMap.get(inc.paymentMethod) || 0) + inc.paidAmount);
+    }
+  }
+
+  for (const exp of monthExpenses) {
+    outMap.set(exp.paymentMethod, (outMap.get(exp.paymentMethod) || 0) + exp.amount);
+  }
+
+  // Thread payments & payroll cash outflows default to নগদ when no channel is recorded
+  const threadCash = monthThreads.reduce((s, t) => s + t.paidAmount, 0);
+  outMap.set('নগদ', (outMap.get('নগদ') || 0) + threadCash + monthPayrollCashPaid);
+
+  return methods.map((method) => {
+    const cashIn = inMap.get(method) || 0;
+    const cashOut = outMap.get(method) || 0;
+    return { method, cashIn, cashOut, net: cashIn - cashOut };
+  });
+}
+
+/**
+ * Aggregates ALL-TIME party ledger across all months sorted by highest due first.
+ */
+export function computeAllTimePartyLedgers(incomes: IncomeEntry[]): PartyDueSummary[] {
+  const map = new Map<string, PartyDueSummary>();
+  for (const inc of incomes) {
+    const key = inc.partyName.trim();
+    if (!key) continue;
+    const prev = map.get(key) ?? {
+      partyName: key,
+      totalBilled: 0,
+      totalPaid: 0,
+      totalDue: 0,
+      orderCount: 0,
+    };
+    prev.totalBilled += inc.totalBill;
+    prev.totalPaid += inc.paidAmount;
+    prev.totalDue += inc.dueAmount;
+    prev.orderCount += 1;
+    map.set(key, prev);
+  }
+  return Array.from(map.values()).sort(
+    (a, b) => b.totalDue - a.totalDue || b.totalBilled - a.totalBilled
+  );
+}
+
+/**
+ * Aggregates ALL-TIME supplier ledger across all months sorted by highest due first.
+ */
+export function computeAllTimeSupplierLedgers(threads: ThreadPurchase[]): SupplierDueSummary[] {
+  const map = new Map<string, SupplierDueSummary>();
+  for (const thr of threads) {
+    const key = thr.supplierName.trim();
+    if (!key) continue;
+    const prev = map.get(key) ?? {
+      supplierName: key,
+      totalCost: 0,
+      totalPaid: 0,
+      totalDue: 0,
+      purchaseCount: 0,
+    };
+    prev.totalCost += thr.totalCost;
+    prev.totalPaid += thr.paidAmount;
+    prev.totalDue += thr.dueAmount;
+    prev.purchaseCount += 1;
+    map.set(key, prev);
+  }
+  return Array.from(map.values()).sort(
+    (a, b) => b.totalDue - a.totalDue || b.totalCost - a.totalCost
+  );
+}
+
+/**
+ * Formats a clean plain-text Bengali payslip summary for WhatsApp / SMS sharing.
+ */
+export function buildPayslipText(
+  factoryName: string,
+  monthLabel: string,
+  record: PayrollRecord,
+  formatCurrency: (n: number) => string
+): string {
+  return [
+    `*${factoryName}* — মাসিক বেতন স্লিপ (${monthLabel})`,
+    `নাম: ${record.staffName} (${record.role})`,
+    record.machineNo ? `মেশিন/ফ্লোর: ${record.machineNo}` : null,
+    `মূল বেতন: ${formatCurrency(record.baseSalary)}`,
+    `ওভারটাইম: +${formatCurrency(record.overtimeAmount)}`,
+    record.bonusAmount > 0 ? `বোনাস: +${formatCurrency(record.bonusAmount)}` : null,
+    `অগ্রিম কর্তন: -${formatCurrency(record.advanceDeducted)}`,
+    `নিট প্রদেয়: ${formatCurrency(record.netPayable)}`,
+    `স্ট্যাটাস: ${record.status === 'paid' ? 'পরিশোধিত' : 'বাকি'}`,
+  ]
+    .filter(Boolean)
+    .join('\n');
+}
+
+/**
+ * Formats a polite Bengali party due reminder message for WhatsApp.
+ */
+export function buildPartyDueReminderText(
+  factoryName: string,
+  party: PartyDueSummary,
+  formatCurrency: (n: number) => string
+): string {
+  return [
+    `আসসালামু আলাইকুম,`,
+    `*${factoryName}* থেকে বকেয়া হিসাবের বিবরণী:`,
+    `পার্টি: ${party.partyName}`,
+    `মোট বিল (${party.orderCount} টি অর্ডার): ${formatCurrency(party.totalBilled)}`,
+    `মোট পরিশোধ: ${formatCurrency(party.totalPaid)}`,
+    `বর্তমান বকেয়া: ${formatCurrency(party.totalDue)}`,
+    `সুবিধামতো বকেয়া পরিশোধের অনুরোধ রইলো। ধন্যবাদ।`,
+  ].join('\n');
+}
+
+

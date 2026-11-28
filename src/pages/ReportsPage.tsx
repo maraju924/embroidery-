@@ -1,8 +1,9 @@
+import { useMemo } from 'react';
 import { FileJson, FileSpreadsheet, Lock, Printer } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useData } from '../context/DataContext';
 import { useToast } from '../context/ToastContext';
-import { buildCsvWithBom } from '../utils/calculations';
+import { buildCsvWithBom, computePaymentChannelBreakdown } from '../utils/calculations';
 import { formatDateBD, formatMonthLabel, formatTaka } from '../utils/formatters';
 
 function triggerDownload(content: string, filename: string, mimeType: string) {
@@ -23,6 +24,7 @@ export function ReportsPage() {
     factoryName,
     selectedMonth,
     summary,
+    orders,
     incomes,
     expenses,
     threads,
@@ -34,6 +36,17 @@ export function ReportsPage() {
     monthPayrollRows,
   } = useData();
   const { showToast } = useToast();
+
+  const paymentChannels = useMemo(
+    () =>
+      computePaymentChannelBreakdown(
+        monthIncomes,
+        monthExpenses,
+        monthThreads,
+        summary.totalSalaryAndAdvancePaid
+      ),
+    [monthIncomes, monthExpenses, monthThreads, summary.totalSalaryAndAdvancePaid]
+  );
 
   const handleExportMonthlyCsv = () => {
     const headers = ['খাত', 'বিবরণ', 'তারিখ', 'মোট (৳)', 'নগদ (৳)', 'বকেয়া (৳)'];
@@ -77,6 +90,7 @@ export function ReportsPage() {
       exportedAt: new Date().toISOString(),
       factoryName,
       selectedMonth,
+      orders,
       incomes,
       expenses,
       threads,
@@ -202,6 +216,34 @@ export function ReportsPage() {
             নিট লাভ-ক্ষতির বিবরণী দেখার অনুমতি শুধুমাত্র মালিকের রয়েছে।
           </div>
         )}
+      </section>
+
+      {/* Payment Channel Cash Breakdown */}
+      <section className="bg-white border border-slate-200/90 rounded-xl overflow-hidden print-break-inside-avoid">
+        <div className="px-5 py-3.5 border-b border-slate-200/80 flex items-center justify-between">
+          <h2 className="text-sm font-semibold text-slate-900">পেমেন্ট মাধ্যম অনুযায়ী নগদ সারাংশ</h2>
+          <span className="text-xs text-slate-400">নগদ · বিকাশ/নগদ · ব্যাংক</span>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-slate-200/80">
+          {paymentChannels.map((ch) => (
+            <div key={ch.method} className="p-4 sm:px-5 space-y-2">
+              <div className="flex items-center justify-between">
+                <p className="text-xs font-semibold text-slate-700">{ch.method}</p>
+                <span
+                  className={`text-sm font-bold tabular-nums ${
+                    ch.net >= 0 ? 'text-teal-700' : 'text-rose-600'
+                  }`}
+                >
+                  {formatTaka(ch.net)}
+                </span>
+              </div>
+              <div className="flex items-center justify-between text-xs text-slate-500 tabular-nums">
+                <span>আদায়: <strong className="text-emerald-700">{formatTaka(ch.cashIn)}</strong></span>
+                <span>ব্যয়: <strong className="text-rose-600">{formatTaka(ch.cashOut)}</strong></span>
+              </div>
+            </div>
+          ))}
+        </div>
       </section>
 
       {/* Party Receivable & Supplier Payable */}

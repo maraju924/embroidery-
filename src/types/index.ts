@@ -17,11 +17,15 @@ export type StaffShift = 'দিন' | 'রাত' | 'জেনারেল';
 
 export type PayrollStatus = 'paid' | 'unpaid';
 
+export type OrderStatus = 'অপেক্ষমান' | 'চলমান' | 'সম্পন্ন' | 'ডেলিভারি';
+
 export type AppTab =
   | 'dashboard'
+  | 'orders'
   | 'incomes'
   | 'expenses'
   | 'threads'
+  | 'parties'
   | 'payroll'
   | 'reports'
   | 'settings';
@@ -118,6 +122,27 @@ export interface PayrollRecord {
   updatedAt: string;
 }
 
+export interface ProductionOrder {
+  id: string;
+  orderDate: string; // YYYY-MM-DD
+  deliveryDate: string; // YYYY-MM-DD
+  monthKey: string; // YYYY-MM
+  partyName: string;
+  designName: string;
+  machineNo: string;
+  operatorName: string;
+  totalPieces: number;
+  completedPieces: number;
+  stitchesPerPiece: number;
+  ratePer1000Stitches: number;
+  estimatedBill: number;
+  status: OrderStatus;
+  billed: boolean;
+  notes: string;
+  createdBy: string;
+  createdAt: string;
+}
+
 export interface LedgerRow {
   id: string;
   date: string;
@@ -144,6 +169,13 @@ export interface SupplierDueSummary {
   totalPaid: number;
   totalDue: number;
   purchaseCount: number;
+}
+
+export interface PaymentChannelSummary {
+  method: PaymentMethod;
+  cashIn: number;
+  cashOut: number;
+  net: number;
 }
 
 export interface MonthlySummary {
@@ -194,3 +226,5 @@ export const THREAD_TYPES: string[] = [
 export const STAFF_GROUPS: StaffGroup[] = ['অপারেটর', 'কর্মচারী'];
 
 export const STAFF_SHIFTS: StaffShift[] = ['দিন', 'রাত', 'জেনারেল'];
+
+export const ORDER_STATUSES: OrderStatus[] = ['অপেক্ষমান', 'চলমান', 'সম্পন্ন', 'ডেলিভারি'];

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Plus, Search, Trash2 } from 'lucide-react';
+import { Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import { ConfirmDialog, Modal } from '../components/Modal';
 import { TableSkeleton } from '../components/SkeletonLoader';
 import { useAuth } from '../context/AuthContext';
@@ -23,10 +23,12 @@ interface ExpensesPageProps {
 
 export function ExpensesPage({ autoOpenNew, onAutoOpenHandled }: ExpensesPageProps) {
   const { isOwner } = useAuth();
-  const { loadingData, selectedMonth, monthExpenses, addExpense, deleteExpense } = useData();
+  const { loadingData, selectedMonth, monthExpenses, addExpense, updateExpense, deleteExpense } =
+    useData();
   const { showToast } = useToast();
 
   const [newModalOpen, setNewModalOpen] = useState(false);
+  const [editingEntry, setEditingEntry] = useState<ExpenseEntry | null>(null);
   const [date, setDate] = useState(() => {
     const today = getTodayIso();
     return today.startsWith(selectedMonth) ? today : `${selectedMonth}-01`;
@@ -39,6 +41,7 @@ export function ExpensesPage({ autoOpenNew, onAutoOpenHandled }: ExpensesPagePro
 
   useEffect(() => {
     if (autoOpenNew) {
+      setEditingEntry(null);
       setNewModalOpen(true);
       onAutoOpenHandled?.();
     }
@@ -78,6 +81,27 @@ export function ExpensesPage({ autoOpenNew, onAutoOpenHandled }: ExpensesPagePro
     });
   }, [monthExpenses, filterCat, searchQuery]);
 
+  const openNewExpenseModal = () => {
+    const today = getTodayIso();
+    setEditingEntry(null);
+    setDate(today.startsWith(selectedMonth) ? today : `${selectedMonth}-01`);
+    setCategory('গাড়ি ভাড়া');
+    setDescription('');
+    setAmount('');
+    setPaymentMethod('নগদ');
+    setNewModalOpen(true);
+  };
+
+  const openEditExpenseModal = (entry: ExpenseEntry) => {
+    setEditingEntry(entry);
+    setDate(entry.date);
+    setCategory(entry.category);
+    setDescription(entry.description);
+    setAmount(String(entry.amount));
+    setPaymentMethod(entry.paymentMethod);
+    setNewModalOpen(true);
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const numAmount = Math.round(Number(amount) || 0);
@@ -92,17 +116,24 @@ export function ExpensesPage({ autoOpenNew, onAutoOpenHandled }: ExpensesPagePro
 
     setSubmitting(true);
     try {
-      await addExpense({
+      const payload = {
         date,
         category,
         description: description.trim(),
         amount: numAmount,
         paymentMethod,
-      });
+      };
+      if (editingEntry) {
+        await updateExpense(editingEntry.id, payload);
+        showToast('খরচ আপডেট হয়েছে।');
+      } else {
+        await addExpense(payload);
+        showToast(`${category} বাবদ ${formatTaka(numAmount)} যুক্ত হয়েছে।`);
+      }
+      setEditingEntry(null);
       setDescription('');
       setAmount('');
       setNewModalOpen(false);
-      showToast(`${category} বাবদ ${formatTaka(numAmount)} যুক্ত হয়েছে।`);
     } catch {
       showToast('খরচ সংরক্ষণ করতে সমস্যা হয়েছে।', 'error');
     } finally {
@@ -166,7 +197,7 @@ export function ExpensesPage({ autoOpenNew, onAutoOpenHandled }: ExpensesPagePro
 
             <button
               type="button"
-              onClick={() => setNewModalOpen(true)}
+              onClick={openNewExpenseModal}
               className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-xs sm:text-sm font-medium transition-colors whitespace-nowrap shrink-0"
             >
               <Plus className="w-4 h-4" />
@@ -252,15 +283,26 @@ export function ExpensesPage({ autoOpenNew, onAutoOpenHandled }: ExpensesPagePro
                     </td>
                     {isOwner && (
                       <td className="py-3 px-4 text-right whitespace-nowrap">
-                        <button
-                          type="button"
-                          onClick={() => setDeletingEntry(item)}
-                          aria-label={`${item.description} খরচ মুছুন`}
-                          title="মুছুন"
-                          className="p-1.5 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
+                        <div className="inline-flex items-center justify-end gap-1">
+                          <button
+                            type="button"
+                            onClick={() => openEditExpenseModal(item)}
+                            aria-label={`${item.description} খরচ এডিট`}
+                            title="এডিট"
+                            className="p-1.5 rounded-md text-slate-400 hover:text-slate-800 hover:bg-slate-100"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDeletingEntry(item)}
+                            aria-label={`${item.description} খরচ মুছুন`}
+                            title="মুছুন"
+                            className="p-1.5 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
                       </td>
                     )}
                   </tr>
@@ -271,11 +313,14 @@ export function ExpensesPage({ autoOpenNew, onAutoOpenHandled }: ExpensesPagePro
         )}
       </section>
 
-      {/* New Expense Modal */}
+      {/* New / Edit Expense Modal */}
       <Modal
         open={newModalOpen}
-        onClose={() => setNewModalOpen(false)}
-        title="নতুন খরচ ও গাড়ি ভাড়া"
+        onClose={() => {
+          setNewModalOpen(false);
+          setEditingEntry(null);
+        }}
+        title={editingEntry ? 'খরচ এডিট করুন' : 'নতুন খরচ ও গাড়ি ভাড়া'}
       >
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
@@ -377,7 +422,7 @@ export function ExpensesPage({ autoOpenNew, onAutoOpenHandled }: ExpensesPagePro
               disabled={submitting}
               className="px-4 py-2 rounded-lg bg-teal-700 hover:bg-teal-800 disabled:opacity-60 text-white text-sm font-medium"
             >
-              {submitting ? 'সংরক্ষণ হচ্ছে...' : 'খরচ যোগ করুন'}
+              {submitting ? 'সংরক্ষণ হচ্ছে...' : editingEntry ? 'আপডেট করুন' : 'খরচ যোগ করুন'}
             </button>
           </div>
         </form>

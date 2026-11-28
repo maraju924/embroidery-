@@ -2,7 +2,7 @@
 <html lang="bn">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>এমব্রয়ডারি হিসাব — Embroidery Hisab</title>
     <meta
       name="description"
@@ -15,6 +15,44 @@
     />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
+
+    <!-- PWA & Mobile App Meta Tags -->
+    <meta name="theme-color" content="#0f766e" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="হিসাব" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+
+    <!-- Capture native PWA install events immediately before JS bundles execute -->
+    <script>
+      (function () {
+        var INSTALLED_KEY = 'embroidery_hisab_pwa_installed_v1';
+        window.__pwaDeferredPrompt = null;
+        window.__pwaAppInstalled = false;
+
+        window.addEventListener('beforeinstallprompt', function (e) {
+          e.preventDefault();
+          window.__pwaDeferredPrompt = e;
+          window.__pwaAppInstalled = false;
+          try {
+            localStorage.removeItem(INSTALLED_KEY);
+          } catch (_) {}
+          window.dispatchEvent(new CustomEvent('pwa-prompt-ready'));
+        });
+
+        window.addEventListener('appinstalled', function () {
+          window.__pwaDeferredPrompt = null;
+          window.__pwaAppInstalled = true;
+          try {
+            localStorage.setItem(INSTALLED_KEY, '1');
+          } catch (_) {}
+          window.dispatchEvent(new CustomEvent('pwa-installed-state'));
+        });
+      })();
+    </script>
+
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link

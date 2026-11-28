@@ -218,6 +218,38 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidOrder(data) {
+      return data.keys().hasAll([
+          'orderDate', 'deliveryDate', 'monthKey', 'partyName', 'designName',
+          'machineNo', 'operatorName', 'totalPieces', 'completedPieces',
+          'stitchesPerPiece', 'ratePer1000Stitches', 'estimatedBill',
+          'status', 'billed', 'notes', 'createdBy', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'orderDate', 'deliveryDate', 'monthKey', 'partyName', 'designName',
+          'machineNo', 'operatorName', 'totalPieces', 'completedPieces',
+          'stitchesPerPiece', 'ratePer1000Stitches', 'estimatedBill',
+          'status', 'billed', 'notes', 'createdBy', 'createdAt'
+        ])
+        && isValidDate(data.orderDate)
+        && isValidDate(data.deliveryDate)
+        && isValidMonthKey(data.monthKey)
+        && data.partyName is string && data.partyName.size() >= 1 && data.partyName.size() <= 120
+        && data.designName is string && data.designName.size() >= 1 && data.designName.size() <= 200
+        && data.machineNo is string && data.machineNo.size() <= 40
+        && data.operatorName is string && data.operatorName.size() <= 100
+        && data.totalPieces is number && data.totalPieces >= 1
+        && data.completedPieces is number && data.completedPieces >= 0 && data.completedPieces <= data.totalPieces
+        && data.stitchesPerPiece is number && data.stitchesPerPiece >= 0
+        && data.ratePer1000Stitches is number && data.ratePer1000Stitches >= 0
+        && data.estimatedBill is number && data.estimatedBill >= 0
+        && data.status is string && data.status.size() <= 30 && data.status in ['অপেক্ষমান', 'চলমান', 'সম্পন্ন', 'ডেলিভারি']
+        && data.billed is bool
+        && data.notes is string && data.notes.size() <= 300
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp;
+    }
+
     // === Collection Rules ===
 
     // Factory metadata singleton (controls first-owner initialization atomically)
@@ -405,6 +437,36 @@ service cloud.firestore {
               ]))
         );
       allow delete: if isSignedIn() && isValidId(payrollId) && isOwner();
+    }
+
+    // Production Orders collection (Machine order workflow & progress tracking)
+    match /orders/{orderId} {
+      allow get: if isSignedIn() && isValidId(orderId) && isFactoryMember();
+      allow list: if isFactoryMember();
+      allow create: if isSignedIn()
+        && isValidId(orderId)
+        && isValidOrder(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && isFactoryMember();
+      allow update: if isSignedIn()
+        && isValidId(orderId)
+        && isValidOrder(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && (
+          (isOwner() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'orderDate', 'deliveryDate', 'monthKey', 'partyName', 'designName',
+            'machineNo', 'operatorName', 'totalPieces', 'completedPieces',
+            'stitchesPerPiece', 'ratePer1000Stitches', 'estimatedBill',
+            'status', 'billed', 'notes'
+          ]))
+          || (isFactoryMember()
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'completedPieces', 'status', 'billed', 'machineNo', 'operatorName', 'notes'
+              ]))
+        );
+      allow delete: if isSignedIn() && isValidId(orderId) && isOwner();
     }
   }
 }

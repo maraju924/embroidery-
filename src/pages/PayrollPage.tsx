@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
-import { Pencil, Plus, Trash2 } from 'lucide-react';
+import { Pencil, Plus, Printer, Trash2 } from 'lucide-react';
 import { ConfirmDialog, Modal } from '../components/Modal';
+import { PayslipModal } from '../components/PayslipModal';
 import { TableSkeleton } from '../components/SkeletonLoader';
 import { useAuth } from '../context/AuthContext';
 import { useData } from '../context/DataContext';
@@ -21,6 +22,7 @@ export function PayrollPage() {
   const { isOwner } = useAuth();
   const {
     loadingData,
+    factoryName,
     selectedMonth,
     staff,
     monthPayrollRows,
@@ -54,6 +56,7 @@ export function PayrollPage() {
   const [adjustBusy, setAdjustBusy] = useState(false);
 
   const [payingStaffId, setPayingStaffId] = useState<string | null>(null);
+  const [payslipRecord, setPayslipRecord] = useState<PayrollRecord | null>(null);
   const [deletingStaff, setDeletingStaff] = useState<StaffMember | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
 
@@ -357,6 +360,16 @@ export function PayrollPage() {
                             </span>
                           )}
 
+                          <button
+                            type="button"
+                            onClick={() => setPayslipRecord(row)}
+                            aria-label={`${row.staffName} বেতন স্লিপ`}
+                            title="বেতন স্লিপ ও প্রিন্ট"
+                            className="p-1.5 rounded-md text-slate-400 hover:text-teal-700 hover:bg-teal-50"
+                          >
+                            <Printer className="w-3.5 h-3.5" />
+                          </button>
+
                           {isOwner && member && (
                             <>
                               <button
@@ -594,6 +607,12 @@ export function PayrollPage() {
           </form>
         )}
       </Modal>
+
+      <PayslipModal
+        record={payslipRecord}
+        factoryName={factoryName}
+        onClose={() => setPayslipRecord(null)}
+      />
 
       <ConfirmDialog
         open={Boolean(deletingStaff)}

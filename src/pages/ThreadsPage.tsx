@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Plus, Search, Trash2 } from 'lucide-react';
+import { Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import { ConfirmDialog, Modal } from '../components/Modal';
 import { TableSkeleton } from '../components/SkeletonLoader';
 import { useAuth } from '../context/AuthContext';
@@ -18,11 +18,20 @@ interface ThreadsPageProps {
 
 export function ThreadsPage({ autoOpenNew, onAutoOpenHandled }: ThreadsPageProps) {
   const { isOwner } = useAuth();
-  const { loadingData, selectedMonth, monthThreads, addThread, paySupplierDue, deleteThread } =
-    useData();
+  const {
+    loadingData,
+    selectedMonth,
+    monthThreads,
+    knownSuppliers,
+    addThread,
+    updateThread,
+    paySupplierDue,
+    deleteThread,
+  } = useData();
   const { showToast } = useToast();
 
   const [newModalOpen, setNewModalOpen] = useState(false);
+  const [editingEntry, setEditingEntry] = useState<ThreadPurchase | null>(null);
   const [date, setDate] = useState(() => {
     const today = getTodayIso();
     return today.startsWith(selectedMonth) ? today : `${selectedMonth}-01`;
@@ -35,6 +44,7 @@ export function ThreadsPage({ autoOpenNew, onAutoOpenHandled }: ThreadsPageProps
 
   useEffect(() => {
     if (autoOpenNew) {
+      setEditingEntry(null);
       setNewModalOpen(true);
       onAutoOpenHandled?.();
     }
@@ -89,7 +99,34 @@ export function ThreadsPage({ autoOpenNew, onAutoOpenHandled }: ThreadsPageProps
     });
   }, [monthThreads, filterStatus, searchQuery]);
 
-  const handleCreate = async (e: React.FormEvent) => {
+  const openNewThreadModal = () => {
+    const today = getTodayIso();
+    setEditingEntry(null);
+    setDate(today.startsWith(selectedMonth) ? today : `${selectedMonth}-01`);
+    setSupplierName('');
+    setThreadType(THREAD_TYPES[0]);
+    setColorCode('');
+    setUnit('কোন');
+    setQuantity('');
+    setUnitRate('');
+    setPaidAmount('');
+    setNewModalOpen(true);
+  };
+
+  const openEditThreadModal = (entry: ThreadPurchase) => {
+    setEditingEntry(entry);
+    setDate(entry.date);
+    setSupplierName(entry.supplierName);
+    setThreadType(entry.threadType);
+    setColorCode(entry.colorCode);
+    setUnit(entry.unit);
+    setQuantity(String(entry.quantity));
+    setUnitRate(String(entry.unitRate));
+    setPaidAmount(String(entry.paidAmount));
+    setNewModalOpen(true);
+  };
+
+  const handleSaveThread = async (e: React.FormEvent) => {
     e.preventDefault();
     const qtyNum = Number(quantity) || 0;
     const rateNum = Number(unitRate) || 0;
@@ -109,7 +146,7 @@ export function ThreadsPage({ autoOpenNew, onAutoOpenHandled }: ThreadsPageProps
 
     setSubmitting(true);
     try {
-      await addThread({
+      const payload = {
         date,
         supplierName: supplierName.trim(),
         threadType,
@@ -119,14 +156,21 @@ export function ThreadsPage({ autoOpenNew, onAutoOpenHandled }: ThreadsPageProps
         unitRate: rateNum,
         totalCost,
         paidAmount: paidNum,
-      });
+      };
+      if (editingEntry) {
+        await updateThread(editingEntry.id, payload);
+        showToast('সুতো ক্রয়ের তথ্য আপডেট হয়েছে।');
+      } else {
+        await addThread(payload);
+        showToast('সুতো ক্রয় সংরক্ষিত হয়েছে।');
+      }
+      setEditingEntry(null);
       setSupplierName('');
       setColorCode('');
       setQuantity('');
       setUnitRate('');
       setPaidAmount('');
       setNewModalOpen(false);
-      showToast('সুতো ক্রয় সংরক্ষিত হয়েছে।');
     } catch {
       showToast('সংরক্ষণ করতে সমস্যা হয়েছে।', 'error');
     } finally {
@@ -240,7 +284,7 @@ export function ThreadsPage({ autoOpenNew, onAutoOpenHandled }: ThreadsPageProps
 
           <button
             type="button"
-            onClick={() => setNewModalOpen(true)}
+            onClick={openNewThreadModal}
             className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-medium transition-colors whitespace-nowrap shrink-0"
           >
             <Plus className="w-4 h-4" />
@@ -314,15 +358,26 @@ export function ThreadsPage({ autoOpenNew, onAutoOpenHandled }: ThreadsPageProps
                           </span>
                         )}
                         {isOwner && (
-                          <button
-                            type="button"
-                            onClick={() => setDeletingEntry(item)}
-                            aria-label={`${item.supplierName} এন্ট্রি মুছুন`}
-                            title="মুছুন"
-                            className="p-1.5 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => openEditThreadModal(item)}
+                              aria-label={`${item.supplierName} এন্ট্রি এডিট`}
+                              title="এডিট"
+                              className="p-1.5 rounded-md text-slate-400 hover:text-slate-800 hover:bg-slate-100"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setDeletingEntry(item)}
+                              aria-label={`${item.supplierName} এন্ট্রি মুছুন`}
+                              title="মুছুন"
+                              className="p-1.5 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </>
                         )}
                       </div>
                     </td>
@@ -334,14 +389,17 @@ export function ThreadsPage({ autoOpenNew, onAutoOpenHandled }: ThreadsPageProps
         )}
       </section>
 
-      {/* New Thread Purchase Modal */}
+      {/* New / Edit Thread Purchase Modal */}
       <Modal
         open={newModalOpen}
-        onClose={() => setNewModalOpen(false)}
-        title="নতুন সুতো ও কাঁচামাল ক্রয়"
+        onClose={() => {
+          setNewModalOpen(false);
+          setEditingEntry(null);
+        }}
+        title={editingEntry ? 'সুতো ক্রয় এডিট' : 'নতুন সুতো ও কাঁচামাল ক্রয়'}
         maxWidthClass="max-w-xl"
       >
-        <form onSubmit={handleCreate} className="space-y-4">
+        <form onSubmit={handleSaveThread} className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <div>
               <label htmlFor="thr-date" className="block text-xs font-medium text-slate-700 mb-1">
@@ -364,6 +422,7 @@ export function ThreadsPage({ autoOpenNew, onAutoOpenHandled }: ThreadsPageProps
               <input
                 id="thr-supplier"
                 type="text"
+                list="thread-supplier-suggestions"
                 value={supplierName}
                 onChange={(e) => setSupplierName(e.target.value)}
                 placeholder="যেমন: বিসমিল্লাহ সুতা ঘর"
@@ -371,6 +430,11 @@ export function ThreadsPage({ autoOpenNew, onAutoOpenHandled }: ThreadsPageProps
                 required
                 className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600"
               />
+              <datalist id="thread-supplier-suggestions">
+                {knownSuppliers.map((sup) => (
+                  <option key={sup} value={sup} />
+                ))}
+              </datalist>
             </div>
           </div>
 
@@ -509,7 +573,7 @@ export function ThreadsPage({ autoOpenNew, onAutoOpenHandled }: ThreadsPageProps
                 disabled={submitting}
                 className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white text-sm font-medium"
               >
-                {submitting ? 'সংরক্ষণ হচ্ছে...' : 'ক্রয় সেভ করুন'}
+                {submitting ? 'সংরক্ষণ হচ্ছে...' : editingEntry ? 'আপডেট করুন' : 'ক্রয় সেভ করুন'}
               </button>
             </div>
           </div>
